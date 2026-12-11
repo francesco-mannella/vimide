@@ -155,7 +155,7 @@ endfunction
 function! Replace()
     try
         call GotoMainWindow()
-        if bufname("%") == 'replace'
+        if expand('%:p') ==# '/tmp/replace'
             wa
             let lines = readfile('/tmp/replace')
             for line in lines
