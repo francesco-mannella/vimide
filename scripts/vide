@@ -90,6 +90,7 @@ if [[ -z "$NAME" ]]; then
 fi
 
 cd "$CWD"
+CWD=$(pwd)
 
 
 if [[ "$QUIT" == true ]]; then
@@ -104,12 +105,12 @@ fi
 # top (vim) and bottom (console).
 if ! tmux has-session -t "$NAME" 2>/dev/null; then
     tmux new-session -d -s "$NAME" -n code
-    tmux set-environment -t "$NAME" TMUX_SESSION_DIR $(pwd)
+    tmux set-environment -t "$NAME" TMUX_SESSION_DIR "$(pwd)"
     tmux split-window -v -t "$NAME:code" -l "25%"
 elif ! tmux list-windows -t "$NAME" -F '#{window_name}' \
       | grep -q '^code$'; then
-    SESSION_DIR=$(tmux show-environment -t "$NAME" TMUX_SESSION_NAME | sed 's/^.*=//' )
-    tmux new-window -t "$NAME" -n code -c $SESSION_DIR
+    SESSION_DIR=$(tmux show-environment -t "$NAME" TMUX_SESSION_DIR | sed 's/^.*=//' )
+    tmux new-window -t "$NAME" -n code -c "$SESSION_DIR"
     tmux split-window -v -t "$NAME:code" -l "25%"
 fi
 
@@ -125,15 +126,15 @@ if ! tmux list-panes -t "$NAME:code" \
         [[ -n "$MATCH" ]] && break
     done
     if [[ -z "$MATCH" ]]; then
-        OTHER_MATCHES=$(find "$CWD" -type f -not -path '*/.git/*' -iname "*${SESSION_NAME}*" \
-            -not -iname "*.py" -not -iname "*.sh" -not -iname "*.tex" 2>/dev/null)
-        if [[ -n "$OTHER_MATCHES" ]]; then
-            MATCH=$(grep -lE '^#!|\<(def|function|class|import|#include|package|public|private|void|return|module|namespace)\>' $OTHER_MATCHES 2>/dev/null | head -n1)
-        fi
+        MATCH=$(find "$CWD" -type f -not -path '*/.git/*' -iname "*${SESSION_NAME}*" \
+            -not -iname "*.py" -not -iname "*.sh" -not -iname "*.tex" \
+            -exec grep -lE '^#!|\<(def|function|class|import|#include|package|public|private|void|return|module|namespace)\>' {} + 2>/dev/null | head -n1)
     fi
     if [[ -n "$MATCH" ]]; then
-        tmux send-keys -t "$NAME:code.0" \
-          ":call RunIDE('${MATCH}')" Enter
+        QUOTE="'"
+        tmux send-keys -t "$NAME:code.0" -l \
+          ":call RunIDE('${MATCH//$QUOTE/$QUOTE$QUOTE}')"
+        tmux send-keys -t "$NAME:code.0" Enter
     else
         tmux send-keys -t "$NAME:code.0" \
           ":call RunIDE()" Enter

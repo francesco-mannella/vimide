@@ -61,7 +61,7 @@ let g:netrw_chgwin=2
 
 " GetCurrDir: Returns the current working directory
 function! GetCurrDir()
-    return system('echo -n $(pwd)')
+    return getcwd()
 endfunction
 
 " ResetCtags: Reset the ctags database
@@ -104,16 +104,20 @@ endfunction
 " OpenFileUnderCursor: Open the file under cursor
 " Description: Changes the directory and opens the file under cursor
 function! OpenFileUnderCursor(nr) 
-    execute ':cd '.g:cwd 
-    let mycurf=expand("<cfile>")
+    execute ':cd '.fnameescape(g:cwd) 
+    " <cfile> stops at spaces: prefer the whole line when it names a file
+    let mycurf=trim(getline('.'))
+    if !filereadable(mycurf) && !isdirectory(mycurf)
+        let mycurf=expand("<cfile>")
+    endif
     for window in range(1, winnr('$'))
         execute window . 'wincmd w'
         if window == a:nr
             break
         endif
     endfor
-    execute ':cd '.g:cwd 
-    execute ':e '.mycurf
+    execute ':cd '.fnameescape(g:cwd) 
+    execute ':e '.fnameescape(mycurf)
 endfunction
 
 " =================================================================================================
@@ -132,9 +136,9 @@ function! FindOccurrence(atom)
         :e! /tmp/replace
         :1,$d
 
-        let findstring = 'silent r! find '.g:cwd.'/ | grep "\.\(cpp\|h\|hpp\|py\|tex\)$"'
-        let findstring .= '| xargs grep -Hn "\<'.a:atom.'\>" | '
-        let findstring .= 'sed -e"s/^\([^:]\+\/\([^\/^:]\+\)\):\([^:]\+\):\(.*\)/\2'.g:separator.'\3'.g:separator.'\4'.g:separator.'\1/"'
+        let findstring = 'silent r! find '.shellescape(g:cwd.'/', 1).' -print0 | grep -z "\.\(cpp\|h\|hpp\|py\|tex\)$"'
+        let findstring .= '| xargs -0 grep -HnZ "\<'.a:atom.'\>" | '
+        let findstring .= 'sed -e"s/^\(.*\/\([^\/]\+\)\)\x00\([0-9]\+\):\(.*\)/\2'.g:separator.'\3'.g:separator.'\4'.g:separator.'\1/"'
 
         execute findstring
         if v:shell_error
@@ -193,8 +197,8 @@ function! GotoUnderCursor()
         let replist = split(line,g:separator)
         let path =  replist[3]
         let num =  replist[1]
-        execute ':cd '.g:cwd 
-        execute ':e '.path
+        execute ':cd '.fnameescape(g:cwd) 
+        execute ':e '.fnameescape(path)
         execute ':'.num
     endif 
 endfunction
@@ -213,7 +217,7 @@ endfunction
 " CreatePyView: Initialize the file explorer
 " Description: Opens the file explorer in the working directory
 function! CreatePyView()
-    execute ":cd ".g:cwd 
+    execute ":cd ".fnameescape(g:cwd) 
     echo g:cwd
     silent :Ex .
 endfunction
@@ -227,14 +231,14 @@ function! s:FindIDEFile(cwd)
     let l:exclude = ' -not -path "*/.git/*" -not -path "*/build/*"'
     let l:tiers = []
     for l:ext in ['py', 'sh', 'tex']
-        call add(l:tiers, split(system('find '.a:cwd.'/ -type f -iname "*.'.l:ext.'"'.l:exclude), '\n'))
+        call add(l:tiers, split(system('find '.shellescape(a:cwd.'/').' -type f -iname "*.'.l:ext.'"'.l:exclude), '\n'))
     endfor
 
-    let l:others = split(system('find '.a:cwd.'/ -type f'.l:exclude.
+    let l:others = split(system('find '.shellescape(a:cwd.'/').' -type f'.l:exclude.
                 \ ' -not -iname "*.py" -not -iname "*.sh" -not -iname "*.tex"'), '\n')
     let l:code_pattern = '^#!|\<(def|function|class|import|#include|package|public|private|void|return|module|namespace)\>'
     call add(l:tiers, empty(l:others) ? [] :
-                \ split(system('grep -lE '''.l:code_pattern.''' '.join(l:others, ' ').' 2>/dev/null'), '\n'))
+                \ split(system('grep -lE '''.l:code_pattern.''' '.join(map(copy(l:others), 'shellescape(v:val)'), ' ').' 2>/dev/null'), '\n'))
 
     for l:files in l:tiers
         if empty(l:files)
@@ -261,19 +265,19 @@ function! RunIDE(...)
         let g:cwd = GetCurrDir()
     else
         bwipeout
-        execute ":cd ".g:cwd
+        execute ":cd ".fnameescape(g:cwd)
     endif
 
     wincmd o
     bwipeout
     if a:0 > 0 && !empty(a:1)
-        silent execute ":e ".a:1
+        silent execute ":e ".fnameescape(a:1)
     else
         let l:file = s:FindIDEFile(g:cwd)
         if empty(l:file)
             call s:log('WARN', 'RunIDE: no matching files found under ' . g:cwd)
         else
-            silent execute ":e ".l:file
+            silent execute ":e ".fnameescape(l:file)
         endif
     endif
     call LeftTagbarToggle()

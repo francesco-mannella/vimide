@@ -37,9 +37,9 @@ find_vim_pane() {
 pane=$(find_vim_pane)
 
 if [[ -n "$pane" ]]; then
-    esc_file=${file// /\\ }
+    quote="'"
     tmux send-keys -t "$pane" Escape
-    tmux send-keys -t "$pane" -l ":drop ${esc_file}"
+    tmux send-keys -t "$pane" -l ":execute 'drop' fnameescape('${file//$quote/$quote$quote}')"
     tmux send-keys -t "$pane" Enter
     tmux send-keys -t "$pane" -l "${line}Gzz"
     exit 0
